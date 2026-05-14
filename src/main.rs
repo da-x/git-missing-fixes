@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet, btree_map},
+    collections::{BTreeMap, HashMap, HashSet, btree_map},
     sync::Arc,
 };
 
@@ -38,8 +38,9 @@ fn main() -> anyhow::Result<()> {
 
     let mapoid_to_branches = resolving_ref_contains(&args, &repo, &refs)?;
 
-    for (k, v) in mapoid_to_branches.iter() {
-        println!("{:?} {:?}", k, v.len());
+    let mut commit_subjects_to_oid: HashMap<String, HashSet<Oid>> = Default::default();
+    for (oid, _contained_in_refset) in mapoid_to_branches.iter() {
+        // TODO: build commit_subjects_to_oid
     }
 
     Ok(())
