@@ -40,6 +40,8 @@ fn main() -> anyhow::Result<()> {
     let commit_subjects_to_oid = resolve_subjects_to_oid(&repo, &mapoid_to_refs_containing);
     let commit_fixed_by = resolve_fixed_by(&repo, &mapoid_to_refs_containing);
 
+    println!("{:#?}", commit_fixed_by);
+
     Ok(())
 }
 
@@ -69,9 +71,24 @@ fn resolve_fixed_by(
     let mut output: HashMap<Oid, HashSet<Oid>> = Default::default();
 
     for (oid, _contained_in_refset) in mapoid_to_refs_containing.iter() {
-        // TODO: look in the commit message for a `Fixes: ` line,
-        // Take that commit hash, populate output - the referened hash is the key,
-        // and we are adding oid to the value set.
+        if let Ok(commit) = repo.find_commit(*oid) {
+            let body = commit.body().unwrap_or("");
+            for line in body.lines() {
+                if let Some(fixes_oid_str) = line.strip_prefix("Fixes: ") {
+                    let hash = fixes_oid_str.split_whitespace().next().unwrap_or("");
+                    match repo.find_commit_by_prefix(hash) {
+                        Ok(fixes_commit) => {
+                            let fixes_oid = fixes_commit.id();
+                            let entry = output.entry(fixes_oid).or_insert_with(HashSet::new);
+                            entry.insert(*oid);
+                        }
+                        Err(_) => {
+                            // FIXME better handling of errors
+                        }
+                    }
+                }
+            }
+        }
     }
 
     output
