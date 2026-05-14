@@ -38,6 +38,7 @@ fn main() -> anyhow::Result<()> {
 
     let mapoid_to_refs_containing = resolving_ref_contains(&args, &repo, &refs)?;
     let commit_subjects_to_oid = resolve_subjects_to_oid(&repo, &mapoid_to_refs_containing);
+    let commit_fixed_by = resolve_fixed_by(&repo, &mapoid_to_refs_containing);
 
     Ok(())
 }
@@ -59,6 +60,21 @@ fn resolve_subjects_to_oid(
     }
 
     commit_subjects_to_oid
+}
+
+fn resolve_fixed_by(
+    repo: &Repository,
+    mapoid_to_refs_containing: &BTreeMap<Oid, HashSet<Arc<String>>>,
+) -> HashMap<Oid, HashSet<Oid>> {
+    let mut output: HashMap<Oid, HashSet<Oid>> = Default::default();
+
+    for (oid, _contained_in_refset) in mapoid_to_refs_containing.iter() {
+        // TODO: look in the commit message for a `Fixes: ` line,
+        // Take that commit hash, populate output - the referened hash is the key,
+        // and we are adding oid to the value set.
+    }
+
+    output
 }
 
 fn resolving_ref_contains(
