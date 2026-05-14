@@ -4,7 +4,17 @@ A tool for verifying that commits with `Fixes:` trailer tags are properly includ
 
 ### Purpose
 
-Git commits can reference related commits using the `Fixes:` trailer in their commit message body. This tool checks that every ref containing a fixed commit also contains the fixer commit — flagging cases where a fix is missing from a branch or tag where the original commit exists.
+Git commits can reference related commits using the `Fixes:` trailer in their commit message body:
+
+```
+fix: clamp values to prevent overflow
+
+This ensures the value stays within valid bounds.
+
+Fixes: 52bb8a88036d ("correct overflow")
+```
+
+This tool checks that every ref containing a fixed commit also contains the fixer commit — flagging cases where a fix is missing from a branch or tag where the original commit exists.
 
 ### How it works
 
