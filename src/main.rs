@@ -36,14 +36,29 @@ fn main() -> anyhow::Result<()> {
 
     println!("Resolving contains refs");
 
-    let mapoid_to_branches = resolving_ref_contains(&args, &repo, &refs)?;
-
-    let mut commit_subjects_to_oid: HashMap<String, HashSet<Oid>> = Default::default();
-    for (oid, _contained_in_refset) in mapoid_to_branches.iter() {
-        // TODO: build commit_subjects_to_oid
-    }
+    let mapoid_to_refs_containing = resolving_ref_contains(&args, &repo, &refs)?;
+    let commit_subjects_to_oid = resolve_subjects_to_oid(&repo, &mapoid_to_refs_containing);
 
     Ok(())
+}
+
+fn resolve_subjects_to_oid(
+    repo: &Repository,
+    mapoid_to_refs_containing: &BTreeMap<Oid, HashSet<Arc<String>>>,
+) -> HashMap<String, HashSet<Oid>> {
+    let mut commit_subjects_to_oid: HashMap<String, HashSet<Oid>> = Default::default();
+
+    for (oid, _contained_in_refset) in mapoid_to_refs_containing.iter() {
+        if let Ok(commit) = repo.find_commit(*oid) {
+            let subject = commit.summary().unwrap_or("").to_string();
+            let entry = commit_subjects_to_oid
+                .entry(subject)
+                .or_insert_with(HashSet::new);
+            entry.insert(*oid);
+        }
+    }
+
+    commit_subjects_to_oid
 }
 
 fn resolving_ref_contains(
