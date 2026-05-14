@@ -40,9 +40,56 @@ fn main() -> anyhow::Result<()> {
     let commit_subjects_to_oid = resolve_subjects_to_oid(&repo, &mapoid_to_refs_containing);
     let commit_fixed_by = resolve_fixed_by(&repo, &mapoid_to_refs_containing);
 
-    println!("{:#?}", commit_fixed_by);
+    let refsets = refset_by_subject(&commit_subjects_to_oid, &mapoid_to_refs_containing);
+    let fixer_subjects = fixer_subjects_by_subject(&commit_subjects_to_oid, &commit_fixed_by);
+
+    find_missing_fixes(refsets, fixer_subjects);
 
     Ok(())
+}
+
+fn find_missing_fixes(
+    refsets: HashMap<String, HashSet<Arc<String>>>,
+    fixer_subjects: HashMap<String, HashSet<String>>,
+) {
+    let mut violations = 0;
+
+    for (subject, fixers) in fixer_subjects.iter() {
+        if let Some(commit_refset) = refsets.get(subject) {
+            for fixer_subject in fixers {
+                if let Some(fixer_refset) = refsets.get(fixer_subject) {
+                    println!("- {:?} fixed by {:?}", subject, fixer_subject);
+                    if fixer_refset.is_superset(commit_refset) {
+                        continue;
+                    }
+
+                    println!(
+                        "  VIOLATION: refset({}) does not contain refset({})",
+                        fixer_subject, subject
+                    );
+                    let missing: Vec<_> = commit_refset.difference(fixer_refset).collect();
+                    let mut missing_vec: Vec<_> = missing.iter().collect();
+                    missing_vec.sort();
+                    println!(
+                        "    missing in {}: [{}]",
+                        fixer_subject,
+                        missing_vec
+                            .iter()
+                            .map(|r| r.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    );
+                    violations += 1;
+                }
+            }
+        }
+    }
+
+    if violations == 0 {
+        println!("  All fixers satisfy refset(fixer) ⊇ refset(commit)");
+    } else {
+        println!("\n  {} violation(s) found", violations);
+    }
 }
 
 fn resolve_subjects_to_oid(
@@ -62,6 +109,50 @@ fn resolve_subjects_to_oid(
     }
 
     commit_subjects_to_oid
+}
+
+fn refset_by_subject(
+    commit_subjects_to_oid: &HashMap<String, HashSet<Oid>>,
+    mapoid_to_refs_containing: &BTreeMap<Oid, HashSet<Arc<String>>>,
+) -> HashMap<String, HashSet<Arc<String>>> {
+    let mut output: HashMap<String, HashSet<Arc<String>>> = Default::default();
+
+    for (subject, oids) in commit_subjects_to_oid.iter() {
+        let mut union_refs: HashSet<Arc<String>> = HashSet::new();
+        for oid in oids {
+            if let Some(refs) = mapoid_to_refs_containing.get(oid) {
+                union_refs.extend(refs.iter().cloned());
+            }
+        }
+        output.insert(subject.clone(), union_refs);
+    }
+
+    output
+}
+
+fn fixer_subjects_by_subject(
+    commit_subjects_to_oid: &HashMap<String, HashSet<Oid>>,
+    commit_fixed_by: &HashMap<Oid, HashSet<Oid>>,
+) -> HashMap<String, HashSet<String>> {
+    let mut output: HashMap<String, HashSet<String>> = Default::default();
+
+    for (target_oid, fixer_oids) in commit_fixed_by.iter() {
+        for (subject, oids) in commit_subjects_to_oid.iter() {
+            if oids.contains(target_oid) {
+                let entry = output.entry(subject.clone()).or_insert_with(HashSet::new);
+                for fixer_oid in fixer_oids {
+                    for (fixer_subject, fixer_oids) in commit_subjects_to_oid.iter() {
+                        if fixer_oids.contains(fixer_oid) {
+                            entry.insert(fixer_subject.clone());
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    output
 }
 
 fn resolve_fixed_by(
