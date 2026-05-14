@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    collections::{BTreeMap, HashSet, btree_map},
+    sync::Arc,
+};
 
 use git2::{Oid, Repository};
 use globset::GlobMatcher;
@@ -9,6 +12,10 @@ use structopt::StructOpt;
 struct Args {
     /// Alternative git directory to use
     git_dir: Option<String>,
+
+    /// Don't show commits older than this
+    #[structopt(name = "days", long, short = "d", default_value = "360")]
+    days: u64,
 
     #[structopt(name = "ref", long)]
     refs: Vec<String>,
@@ -27,7 +34,64 @@ fn main() -> anyhow::Result<()> {
 
     let refs = resolved_user_refs(&args, &repo)?;
 
+    println!("Resolving contains refs");
+
+    let mapoid_to_branches = resolving_ref_contains(&args, &repo, &refs)?;
+
+    for (k, v) in mapoid_to_branches.iter() {
+        println!("{:?} {:?}", k, v.len());
+    }
+
     Ok(())
+}
+
+fn resolving_ref_contains(
+    args: &Args,
+    repo: &Repository,
+    refs: &Vec<(Arc<String>, Oid)>,
+) -> Result<BTreeMap<Oid, HashSet<Arc<String>>>, anyhow::Error> {
+    let ref_max_age = std::time::Duration::from_secs(86400 * args.days);
+    let commit_max_age = std::time::Duration::from_secs(86400 * args.days);
+    let mut mapoid_to_branches = BTreeMap::new();
+    for (name, oid) in refs {
+        println!("Resolving contains refs for {}", name);
+
+        if let Ok(commit) = repo.find_commit(*oid) {
+            let time = commit.committer().when();
+            let time = std::time::SystemTime::UNIX_EPOCH
+                + std::time::Duration::from_secs(time.seconds() as u64);
+            if time.elapsed().unwrap() > ref_max_age {
+                continue;
+            }
+        }
+
+        let mut revwalk = repo.revwalk()?;
+        revwalk.push(*oid)?;
+
+        let mut callback = |cb| {
+            if let Ok(commit) = repo.find_commit(cb) {
+                let time = commit.committer().when();
+                let time = std::time::SystemTime::UNIX_EPOCH
+                    + std::time::Duration::from_secs(time.seconds() as u64);
+                if time.elapsed().unwrap() > commit_max_age {
+                    return true;
+                }
+            }
+            false
+        };
+        let revwalk = revwalk.with_hide_callback(&mut callback)?;
+
+        for commit in revwalk {
+            let commit = commit?;
+            let item = match mapoid_to_branches.entry(commit) {
+                btree_map::Entry::Vacant(v) => v.insert(HashSet::new()),
+                btree_map::Entry::Occupied(o) => o.into_mut(),
+            };
+
+            item.insert(name.clone());
+        }
+    }
+    Ok(mapoid_to_branches)
 }
 
 fn resolved_user_refs(
