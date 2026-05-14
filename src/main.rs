@@ -11,13 +11,16 @@ use structopt::StructOpt;
 #[derive(StructOpt, Clone)]
 struct Args {
     /// Alternative git directory to use
+    #[structopt(long)]
     git_dir: Option<String>,
 
     /// Don't show commits older than this
     #[structopt(name = "days", long, short = "d", default_value = "360")]
     days: u64,
 
-    #[structopt(name = "ref", long)]
+    #[structopt(long)]
+    prefix_refs: Option<String>,
+
     refs: Vec<String>,
 }
 
@@ -241,6 +244,11 @@ fn resolved_user_refs(
     let mut refs = vec![];
 
     for (_idx, glob) in args.refs.iter().enumerate() {
+        let glob = match &args.prefix_refs {
+            Some(prefix) => format!("{}{}", prefix, glob),
+            None => format!("{}", glob),
+        };
+
         refs.push(RefKind::Glob(globset::Glob::new(&glob)?.compile_matcher()));
     }
 
