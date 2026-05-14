@@ -46,10 +46,10 @@ git-missing-fixes [OPTIONS] [REFS]...
 
 ### Examples
 
-Check all commits reachable from `stable/*` and `main`:
+Check all commits reachable from `stable/\*` and `main`:
 
 ```bash
-git-missing-fixes stable/* main
+git-missing-fixes stable/\* main
 ```
 
 Check only refs newer than 30 days, with a custom prefix:
