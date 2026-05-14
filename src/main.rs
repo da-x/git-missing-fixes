@@ -15,7 +15,7 @@ struct Args {
     git_dir: Option<String>,
 
     /// Don't show commits older than this
-    #[structopt(name = "days", long, short = "d", default_value = "360")]
+    #[structopt(name = "days", long, short = "d", default_value = "720")]
     days: u64,
 
     #[structopt(long)]
